@@ -7,6 +7,7 @@ using Solnet.JupiterSwap.Types;
 using Solnet.Rpc.Models;
 using Solnet.Wallet;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Solnet.JupiterSwap
@@ -22,22 +23,25 @@ namespace Solnet.JupiterSwap
         private readonly JsonSerializerSettings _serializerOptions;
         private List<TokenData>? _tokens;
 
+        private string _apiKey { get; set; }
+
         /// <summary>
         /// Public constructor; Create the JupiterDexAg instance with the account to use for the aggregator. 
         /// </summary>
         /// <param name="endpoint"></param>
-        public JupiterDexAg(string endpoint = "https://quote-api.jup.ag/v6")
+        public JupiterDexAg(string apiKey, string endpoint = "https://api.jup.ag")
         {
+            _apiKey = apiKey;
             _endpoint = endpoint;
             _httpClient = new HttpClient();
             _serializerOptions = new JsonSerializerSettings
             {
                 ContractResolver = new CamelCasePropertyNamesContractResolver(),
                 Converters =
-            {
-                new EncodingConverter(),
-                new StringEnumConverter()
-            },
+                {
+                    new EncodingConverter(),
+                    new StringEnumConverter()
+                },
                 NullValueHandling = NullValueHandling.Ignore
             };
         }
@@ -47,21 +51,9 @@ namespace Solnet.JupiterSwap
         /// </summary>
         /// <param name="account"></param>
         /// <param name="endpoint"></param>
-        public JupiterDexAg(PublicKey account, string endpoint = "https://quote-api.jup.ag/v6")
+        public JupiterDexAg(PublicKey account, string apiKey, string endpoint = "https://api.jup.ag") : this(apiKey, endpoint)
         {
             _account = account;
-            _endpoint = endpoint;
-            _httpClient = new HttpClient();
-            _serializerOptions = new JsonSerializerSettings
-            {
-                ContractResolver = new CamelCasePropertyNamesContractResolver(),
-                Converters =
-            {
-                new EncodingConverter(),
-                new StringEnumConverter()
-            },
-                NullValueHandling = NullValueHandling.Ignore
-            };
         }
 
         /// <inheritdoc />
@@ -96,7 +88,12 @@ namespace Solnet.JupiterSwap
             // Construct the request URL
             var apiUrl = _endpoint + "/quote?" + queryString;
 
-            using var httpReq = new HttpRequestMessage(HttpMethod.Get, apiUrl);
+            using var httpReq = new HttpRequestMessage(HttpMethod.Get, apiUrl)
+            {
+                Headers = {
+                  { "x-api-key", _apiKey}
+                }
+            };
 
             // execute the REST request
             using var response = await _httpClient.SendAsync(httpReq);
@@ -145,8 +142,9 @@ namespace Solnet.JupiterSwap
                 Content = new ByteArrayContent(buffer)
                 {
                     Headers = {
-                    { "Content-Type", "application/json"}
-                }
+                      { "Content-Type", "application/json"},
+                      { "x-api-key", _apiKey}
+                    }
                 }
             };
 
@@ -173,7 +171,12 @@ namespace Solnet.JupiterSwap
             if (_tokens == null)
             {
                 using var client = new HttpClient();
-                using var httpReq = new HttpRequestMessage(HttpMethod.Get, url);
+                using var httpReq = new HttpRequestMessage(HttpMethod.Get, url)
+                {
+                    Headers = {
+                      { "x-api-key", _apiKey}
+                    }
+                };
                 HttpResponseMessage result = await _httpClient.SendAsync(httpReq);
                 string response = await result.Content.ReadAsStringAsync();
                 TokensDocument? tokensDocument = new JsonSerializer().Deserialize<TokensDocument>(
